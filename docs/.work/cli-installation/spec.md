@@ -30,7 +30,7 @@ Users with repository access install a versioned wheel from a GitHub Release usi
 
 ## Implementation Decisions
 
-- Keep the existing Hatchling build and `habit` entry point. Build a wheel for each versioned GitHub Release. Start with manual publication and document uv installation and manual updates from release assets for users with repository access.
+- Keep the existing Hatchling build and `habit` entry point. Build a wheel for each versioned GitHub Release. Publish through a manually triggered workflow that takes the version from the next release tag (see task 04), and document uv installation and manual updates from release assets for users with repository access.
 - Use package metadata as the source of the release version shown by `habit --version`.
 - Declare compatible constraints for the affected runtime dependencies in package metadata. A normal uv tool install must work without a separate constraints file.
 - Default to a stable absolute SQLite path in the platform's per-user application data directory. Store it outside the checkout and uv's tool environment. See [the database location ADR](../../adr/0001-stable-per-user-database.md).
@@ -49,7 +49,7 @@ Users with repository access install a versioned wheel from a GitHub Release usi
 
 ## Out of Scope
 
-- Public package-index publishing, standalone executables, automatic updates, and release publication automation.
+- Public package-index publishing, standalone executables, and automatic updates.
 - Automatic discovery, adoption, or merging of checkout databases.
 - Database schema migrations, timestamp storage changes, and changes to habit workflows.
 

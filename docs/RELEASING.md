@@ -1,50 +1,41 @@
 # Releasing
 
-Releases are published by hand. Each one is a versioned GitHub Release with
-the `habit` wheel attached. Users install that wheel as described in the
+Each release is a versioned GitHub Release with the `habit` wheel attached.
+Users install that wheel as described in the
 [user guide](USER_GUIDE.md#install-a-release).
 
-1. Bump `version` in `pyproject.toml`, run `uv lock`, and commit. `habit
-   --version` reads this value from the package metadata.
+The release tag is the version. `pyproject.toml` has no version number:
+hatch-vcs reads it from the latest `vX.Y.Z` tag at build time, and
+`habit --version` reads it from the package metadata. Builds between releases
+get a development version such as `0.1.1.dev3+g5860b7d`.
 
-2. From a clean checkout of that commit, run the checks and build the wheel:
+## Publish with the workflow
 
-   ```bash
-   uv run scripts/quality.py && rm -rf dist && uv build --wheel
-   ```
+1. Merge the changes you want to release into `main`.
+2. In GitHub, open **Actions → Release → Run workflow** on `main`.
+3. Choose which part of the latest tag to increase: `patch`, `minor`, or
+   `major`. With no release yet, `minor` publishes `v0.1.0`.
+4. Leave **dry run** checked to build and smoke-test without publishing. The
+   run summary shows the version it would release. Run it again unchecked to
+   publish.
 
-3. Smoke-test the exact wheel you will attach. Install it into a throwaway
-   uv tool directory, with a throwaway database, from outside the checkout:
+The workflow runs the quality gates, builds the wheel with the chosen version,
+and runs `scripts/smoke-wheel.sh`. That script installs the wheel with
+`uv tool install` into a throwaway tool directory, with a throwaway database,
+and checks `habit --help`, `habit --version`, and that `habit today` creates a
+fresh Profile. uv resolves dependencies from the wheel's metadata, not
+`uv.lock`, so this catches dependency ranges that the checkout tests miss.
+Only then does it tag the commit it built and publish the release.
 
-   ```bash
-   wheel="$(realpath dist/*.whl)"
-   tmp="$(mktemp -d)"
-   # The subshell stops at the first failure and keeps your shell unchanged.
-   (
-     set -euo pipefail
-     test -f "$wheel"  # exactly one wheel in dist/
-     cd "$tmp"
-     export UV_TOOL_DIR="$tmp/tools" UV_TOOL_BIN_DIR="$tmp/bin"
-     export DATABASE_URL="sqlite:///$tmp/habits.db"
-     uv tool install "$wheel"
-     bin/habit --help     # shows usage
-     bin/habit --version  # vX.Y.Z
-     bin/habit today      # shows "No habits yet."
-     echo "Smoke test passed"
-   )
-   rm -rf "$tmp"
-   ```
+## Publish by hand
 
-   Continue only if it prints `Smoke test passed`.
+If the workflow is unavailable, do the same steps from a clean checkout of
+`main`, with `vX.Y.Z` as the next version:
 
-   `uv tool install` resolves dependencies from the wheel's metadata, not
-   `uv.lock`, so this catches dependency ranges that the checkout tests miss.
-
-4. Push the commit, then publish the release with the wheel attached.
-   `--target` tags the commit you built, not whatever the default branch
-   points to by then:
-
-   ```bash
-   gh release create vX.Y.Z dist/*.whl --target "$(git rev-parse HEAD)" \
-     --title vX.Y.Z --notes "..."
-   ```
+```bash
+uv run scripts/quality.py && rm -rf dist &&
+  SETUPTOOLS_SCM_PRETEND_VERSION=X.Y.Z uv build --wheel &&
+  scripts/smoke-wheel.sh dist/*.whl X.Y.Z &&
+  gh release create vX.Y.Z dist/*.whl --target "$(git rev-parse HEAD)" \
+    --title vX.Y.Z --generate-notes
+```

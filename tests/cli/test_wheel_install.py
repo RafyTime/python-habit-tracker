@@ -29,22 +29,13 @@ def _build_wheel(tmp_path: Path, version: str = WHEEL_VERSION) -> Path:
         source / 'src',
         ignore=shutil.ignore_patterns('__pycache__'),
     )
-    for name in ('README.md', 'LICENSE'):
+    for name in ('README.md', 'LICENSE', 'pyproject.toml'):
         shutil.copy(PROJECT_ROOT / name, source / name)
-    pyproject = (PROJECT_ROOT / 'pyproject.toml').read_text(encoding='utf-8')
-    (source / 'pyproject.toml').write_text(
-        re.sub(
-            r'^version = ".*"$',
-            f'version = "{version}"',
-            pyproject,
-            count=1,
-            flags=re.M,
-        ),
-        encoding='utf-8',
-    )
     dist = tmp_path / f'dist-{version}'
+    # The release workflow sets the version the same way from the next tag.
     result = subprocess.run(
         ['uv', 'build', '--wheel', '--out-dir', str(dist), str(source)],
+        env=_child_env(SETUPTOOLS_SCM_PRETEND_VERSION=version),
         capture_output=True,
         text=True,
         check=False,

@@ -56,7 +56,7 @@ The screenshot uses sample data seeded one week earlier so the habits are due ag
 - [User guide](docs/USER_GUIDE.md) covers everyday commands, settings, and troubleshooting. Run `uv run habit --help` for the command list.
 - [`src/main.py`](src/main.py) registers the commands for the installed `habit` CLI.
 - [`src/core/`](src/core/) contains habit tracking, analytics, and XP logic.
-- [Releasing](docs/RELEASING.md) explains how a maintainer builds, smoke-tests, and publishes a wheel.
+- [Releasing](docs/RELEASING.md) explains how a maintainer publishes a release with the Release workflow.
 - [Phase 2 development notes](docs/phase_2/DEVELOPMENT_PHASE.md) describe how the project evolved.
 
 Run the local quality checks for formatting, linting, types, tests, and coverage:
