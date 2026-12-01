@@ -8,6 +8,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 def default_database_url() -> str:
     """Per-user SQLite file, stable across working directories and reinstalls (ADR 0001)."""
     path = user_data_path('habit', appauthor=False) / 'habits.db'
+    if not path.is_absolute():
+        # platformdirs keeps a relative XDG_DATA_HOME, which would follow the working directory.
+        raise ValueError(
+            f'Per-user data path {path} is relative. Set XDG_DATA_HOME to an '
+            'absolute path, or choose a database with DATABASE_URL.'
+        )
     return f'sqlite:///{path}'
 
 
