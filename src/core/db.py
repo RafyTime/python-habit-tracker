@@ -1,5 +1,6 @@
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 from sqlmodel import Session, create_engine
 
@@ -10,6 +11,10 @@ engine = create_engine(app_settings.DATABASE_URL, echo=app_settings.DEBUG)
 
 
 def init_db() -> None:
+    database = engine.url.database
+    if engine.url.get_backend_name() == 'sqlite' and database not in (None, ':memory:'):
+        # SQLite creates the file but not its directory, e.g. a fresh per-user data dir.
+        Path(database).parent.mkdir(parents=True, exist_ok=True)
     _models.SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
 

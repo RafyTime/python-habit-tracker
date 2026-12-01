@@ -1,6 +1,14 @@
 from typing import Literal
 
+from platformdirs import user_data_path
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def default_database_url() -> str:
+    """Per-user SQLite file, stable across working directories and reinstalls (ADR 0001)."""
+    path = user_data_path('habit', appauthor=False) / 'habits.db'
+    return f'sqlite:///{path}'
 
 
 class Settings(BaseSettings):
@@ -19,7 +27,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: Literal['local', 'dev', 'prod'] = 'local'
     DEBUG: bool = False
     # Database
-    DATABASE_URL: str = 'sqlite:///local.db'
+    DATABASE_URL: str = Field(default_factory=default_database_url)
 
 
 app_settings = Settings()
