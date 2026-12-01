@@ -21,8 +21,9 @@ from src.cli.xp import show_xp as xp_command
 from src.core.config import app_settings
 from src.core.db import init_db
 
+DISTRIBUTION = 'Habits.py'
 # The installed distribution's metadata is the single source of the release version.
-VERSION = package_version('Habits.py')
+VERSION = package_version(DISTRIBUTION)
 
 _EVERYDAY = 'Everyday'
 _PROGRESS = 'Progress'

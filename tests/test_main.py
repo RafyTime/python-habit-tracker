@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
-from main import app
+from main import DISTRIBUTION, app
 
 _ANSI = re.compile(r'\x1b\[[0-9;]*m')
 
@@ -148,5 +148,5 @@ def test_version_is_available_as_an_eager_root_option() -> None:
 
     result = runner.invoke(app, ['--version'])
     assert result.exit_code == 0
-    assert _ANSI.sub('', result.stdout).strip() == f'v{version("Habits.py")}'
+    assert _ANSI.sub('', result.stdout).strip() == f'v{version(DISTRIBUTION)}'
     assert 'Traceback' not in result.output
