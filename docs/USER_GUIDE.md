@@ -3,7 +3,10 @@
 ## Contents
 
 - [Start here](#start-here)
+  - [Install a release](#install-a-release)
+  - [Work from a checkout](#work-from-a-checkout)
   - [Assignment and CLI language](#assignment-and-cli-language)
+- [Where your data lives](#where-your-data-lives)
 - [Everyday tracking](#everyday-tracking)
   - [Add a Habit](#add-a-habit)
   - [Record a Completion](#record-a-completion)
@@ -20,9 +23,46 @@
 
 The tracker stores one local Profile and its Habits in a SQLite database. A
 Habit is a positive task that you complete once in each Daily or Weekly
-Period. Run commands from the project directory.
+Period. The tracker opens the same database from any directory; see
+[Where your data lives](#where-your-data-lives).
 
-Install the project with `uv`:
+### Install a release
+
+You don't need a checkout to use `habit`. With access to the repository,
+[uv](https://docs.astral.sh/uv/), and Python 3.14 or later (uv can install
+it for you), download the wheel attached to a
+[GitHub Release](https://github.com/RafyTime/python-habit-tracker/releases),
+either from the release page or with the GitHub CLI:
+
+```bash
+gh release download vX.Y.Z --repo RafyTime/python-habit-tracker --pattern '*.whl'
+```
+
+Install it as a uv tool, then check the version:
+
+```bash
+uv tool install ./habits_py-X.Y.Z-py3-none-any.whl
+habit --version
+```
+
+If your shell cannot find `habit`, run `uv tool update-shell` and open a new
+terminal.
+
+To update, download a newer release's wheel when you are ready and install it
+the same way. uv replaces the installed version, and `habit --version` shows
+the new one:
+
+```bash
+uv tool install ./habits_py-X.Y.Z-py3-none-any.whl
+habit --version
+```
+
+Updates keep your Profile and Habit history because they stay in the
+[default database](#where-your-data-lives), outside uv's tool environment.
+
+### Work from a checkout
+
+To work on the project, install it from the checkout with `uv`:
 
 ```bash
 uv sync
@@ -78,6 +118,77 @@ Daily means once per local calendar date. Weekly means once per ISO calendar
 week, Monday through Sunday. The machine's local system time determines the
 current Period. If you change the machine timezone, the tracker makes no
 promise that the current Period boundary remains stable.
+
+## Where your data lives
+
+Unless you choose another database, `habit` keeps its SQLite database in
+your per-user application data directory. It opens the same Profile and
+Habit history from any directory, and reinstalling the CLI does not move it.
+
+| Platform | Default database |
+| --- | --- |
+| Linux | `~/.local/share/habit/habits.db`, or `$XDG_DATA_HOME/habit/habits.db` when `XDG_DATA_HOME` is set |
+| macOS | `~/Library/Application Support/habit/habits.db` |
+| Windows | `%LOCALAPPDATA%\habit\habits.db` |
+
+The tracker creates the directory and an empty Profile on first launch.
+
+### Use a separate checkout database
+
+Set `DATABASE_URL` to select another SQLite file. For development, put it in
+`.env` in the project directory, as in `.env.example`:
+
+```dotenv
+DATABASE_URL=sqlite:///local.db
+```
+
+The tracker reads `.env` from the directory where you run it, and a
+relative path such as `local.db` belongs to that directory. Commands run in
+the project directory then use `local.db`, and commands run anywhere else
+keep using the default database. Remove the line to return to the default
+database. An exported `DATABASE_URL` environment variable works the same way
+and takes precedence over `.env`.
+
+### Bring over a checkout database once
+
+Earlier versions stored history in `local.db` in the project directory. To
+keep that history in the default database, copy it once:
+
+1. Close every running `habit` command, including the interactive home.
+2. From the project directory, copy the file without overwriting an
+   existing destination. The original `local.db` stays where it is.
+
+   ```bash
+   # Linux
+   dest="${XDG_DATA_HOME:-$HOME/.local/share}/habit"
+   mkdir -p "$dest"
+   cp -n local.db "$dest/habits.db"
+   ```
+
+   ```bash
+   # macOS
+   mkdir -p ~/Library/Application\ Support/habit
+   cp -n local.db ~/Library/Application\ Support/habit/habits.db
+   ```
+
+   ```powershell
+   # Windows PowerShell
+   $dest = "$env:LOCALAPPDATA\habit\habits.db"
+   New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+   # Copy fails instead of overwriting when the destination exists.
+   [System.IO.File]::Copy("$PWD\local.db", $dest, $false)
+   ```
+
+3. Remove `DATABASE_URL` from `.env` if you want commands in the project
+   directory to use the default database too.
+4. Run `habit list` from another directory to check that your Habits are
+   there.
+
+If `habit` already ran with the default database, the destination exists
+and the copy leaves it untouched. Depending on your `cp` version, it does so
+silently or prints a notice; PowerShell reports that the file exists. Decide which history to keep. To use the
+Habit history in the checkout database instead, rename the existing
+`habits.db` first, then repeat step 2.
 
 ## Everyday tracking
 
@@ -292,8 +403,9 @@ DATABASE_URL=sqlite:///habit-test.db
 ```
 
 The next command creates and uses `habit-test.db` in the directory where you
-run the tracker. Restore `DATABASE_URL=sqlite:///local.db` to return to the
-default database. This is a separate database, not a reset command.
+run the tracker. Remove the line, or restore your previous `DATABASE_URL`,
+to return to your usual database. This is a separate database, not a reset
+command.
 
 ## Troubleshooting
 
@@ -305,7 +417,8 @@ default database. This is a separate database, not a reset command.
 | A name already exists or belongs to an Archived Habit. | Choose a different name, or restore the Archived Habit instead of creating a duplicate. |
 | Sample data warns that it will mix with existing Habits. | Cancel to keep personal data separate. Continue or use `--force` only when mixing is deliberate. |
 | An older development database has a schema error after updating the project. | Back up any data you need, then point `DATABASE_URL` to a fresh SQLite file. Development databases do not have migration support. |
-| You see different data from another terminal or folder. | Run from the project directory and check `DATABASE_URL` in `.env`. Relative SQLite paths belong to the directory where you run the command. |
+| You see different data from another terminal or folder. | Check for `DATABASE_URL` in that folder's `.env` or in your environment. Without it, every folder uses the [default database](#where-your-data-lives). Relative SQLite paths belong to the directory where you run the command. |
+| Habit history from your checkout database is missing after updating. | It is still in the project's `local.db`. [Bring it over once](#bring-over-a-checkout-database-once) or keep selecting it with `DATABASE_URL`. |
 | PowerShell blocks `Activate.ps1`. | Use `uv run habit ...` instead, or follow your organisation's PowerShell policy before changing execution settings. |
 
 ## Scope and project history

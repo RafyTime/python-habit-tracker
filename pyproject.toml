@@ -9,8 +9,11 @@ dependencies = [
     "pydantic-settings>=2.11.0",
     "rich>=14.2.0",
     "questionary>=2.1.0",
-    "sqlmodel>=0.0.42",
+    # 0.0.45 rejects the naive datetimes the tracker stores. <0.0.45 also keeps
+    # SQLAlchemy <2.1, so no separate SQLAlchemy bound is needed.
+    "sqlmodel>=0.0.42,<0.0.45",
     "typer>=0.27.2",
+    "platformdirs>=4.3",
 ]
 
 [dependency-groups]

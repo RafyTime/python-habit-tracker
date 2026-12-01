@@ -1,3 +1,4 @@
+from importlib.metadata import version as package_version
 from typing import Annotated
 
 from rich import print
@@ -20,6 +21,10 @@ from src.cli.xp import show_xp as xp_command
 from src.core.config import app_settings
 from src.core.db import init_db
 
+DISTRIBUTION = 'Habits.py'
+# The installed distribution's metadata is the single source of the release version.
+VERSION = package_version(DISTRIBUTION)
+
 _EVERYDAY = 'Everyday'
 _PROGRESS = 'Progress'
 _MANAGE = 'Manage'
@@ -29,13 +34,13 @@ app = Typer(
     rich_markup_mode='rich',
     suggest_commands=True,
     help=f'{app_settings.PROJECT_NAME} - {app_settings.PROJECT_DESCRIPTION}',
-    epilog=f'Version: {app_settings.PROJECT_VERSION}',
+    epilog=f'Version: {VERSION}',
 )
 
 
 def version_callback(value: bool) -> bool:
     if value:
-        print(f'[bold green]v{app_settings.PROJECT_VERSION}[/bold green]')
+        print(f'[bold green]v{VERSION}[/bold green]')
         raise Exit()
     return value
 
