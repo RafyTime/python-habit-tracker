@@ -24,6 +24,7 @@ the `habit` wheel attached. Users install that wheel as described in the
    cd "$tmp"
    UV_TOOL_DIR="$tmp/tools" UV_TOOL_BIN_DIR="$tmp/bin" uv tool install "$wheel"
    export DATABASE_URL="sqlite:///$tmp/habits.db"
+   bin/habit --help     # shows usage
    bin/habit --version  # vX.Y.Z
    bin/habit today      # shows "No habits yet."
    unset DATABASE_URL
