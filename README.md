@@ -11,6 +11,7 @@ This Python and Typer app is my portfolio project for IU's **Object-Oriented and
 ## Quick start
 
 You'll need Git, Python 3.14 or later, and [uv](https://docs.astral.sh/uv/).
+To use `habit` without cloning, [install a release wheel](docs/USER_GUIDE.md#install-a-release) instead.
 
 ```bash
 git clone https://github.com/RafyTime/python-habit-tracker.git
@@ -55,6 +56,7 @@ The screenshot uses sample data seeded one week earlier so the habits are due ag
 - [User guide](docs/USER_GUIDE.md) covers everyday commands, settings, and troubleshooting. Run `uv run habit --help` for the command list.
 - [`src/main.py`](src/main.py) registers the commands for the installed `habit` CLI.
 - [`src/core/`](src/core/) contains habit tracking, analytics, and XP logic.
+- [Releasing](docs/RELEASING.md) explains how a maintainer builds, smoke-tests, and publishes a wheel.
 - [Phase 2 development notes](docs/phase_2/DEVELOPMENT_PHASE.md) describe how the project evolved.
 
 Run the local quality checks for formatting, linting, types, tests, and coverage:

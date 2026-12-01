@@ -3,6 +3,8 @@
 ## Contents
 
 - [Start here](#start-here)
+  - [Install a release](#install-a-release)
+  - [Work from a checkout](#work-from-a-checkout)
   - [Assignment and CLI language](#assignment-and-cli-language)
 - [Where your data lives](#where-your-data-lives)
 - [Everyday tracking](#everyday-tracking)
@@ -24,7 +26,43 @@ Habit is a positive task that you complete once in each Daily or Weekly
 Period. The tracker opens the same database from any directory; see
 [Where your data lives](#where-your-data-lives).
 
-Install the project with `uv`:
+### Install a release
+
+You don't need a checkout to use `habit`. With access to the repository,
+[uv](https://docs.astral.sh/uv/), and Python 3.14 or later (uv can install
+it for you), download the wheel attached to a
+[GitHub Release](https://github.com/RafyTime/python-habit-tracker/releases),
+either from the release page or with the GitHub CLI:
+
+```bash
+gh release download vX.Y.Z --repo RafyTime/python-habit-tracker --pattern '*.whl'
+```
+
+Install it as a uv tool, then check the version:
+
+```bash
+uv tool install ./habits_py-X.Y.Z-py3-none-any.whl
+habit --version
+```
+
+If your shell cannot find `habit`, run `uv tool update-shell` and open a new
+terminal.
+
+To update, download a newer release's wheel when you are ready and install it
+the same way. uv replaces the installed version, and `habit --version` shows
+the new one:
+
+```bash
+uv tool install ./habits_py-X.Y.Z-py3-none-any.whl
+habit --version
+```
+
+Updates keep your Profile and Habit history because they stay in the
+[default database](#where-your-data-lives), outside uv's tool environment.
+
+### Work from a checkout
+
+To work on the project, install it from the checkout with `uv`:
 
 ```bash
 uv sync
