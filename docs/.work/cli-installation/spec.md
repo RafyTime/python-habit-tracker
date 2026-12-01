@@ -1,6 +1,6 @@
 # Install and update the habit CLI
 
-Status: ready
+Status: done
 Blocked by: none
 
 ## Problem Statement
