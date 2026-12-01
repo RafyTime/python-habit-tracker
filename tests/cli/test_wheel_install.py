@@ -43,11 +43,13 @@ def _build_wheel(tmp_path: Path, version: str = WHEEL_VERSION) -> Path:
         encoding='utf-8',
     )
     dist = tmp_path / f'dist-{version}'
-    subprocess.run(
+    result = subprocess.run(
         ['uv', 'build', '--wheel', '--out-dir', str(dist), str(source)],
         capture_output=True,
-        check=True,
+        text=True,
+        check=False,
     )
+    assert result.returncode == 0, result.stderr
     return next(dist.glob('*.whl'))
 
 
@@ -110,6 +112,19 @@ def _run(habit: Path, cwd: Path, environment: dict[str, str], *args: str) -> str
     return result.stdout
 
 
+def _directories(tmp_path: Path) -> tuple[Path, Path]:
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    first.mkdir()
+    second.mkdir()
+    return first, second
+
+
+def _track_daily_reading(habit: Path, cwd: Path, environment: dict[str, str]) -> None:
+    _run(habit, cwd, environment, 'settings', '--name', 'Ada')
+    _run(habit, cwd, environment, 'add', 'Read 10 pages', '--every', 'daily')
+    assert '+1 XP' in _run(habit, cwd, environment, 'done', 'Read 10 pages')
+
+
 def _default_database(environment: dict[str, str]) -> Path:
     if sys.platform == 'darwin':
         data = Path(environment['HOME']) / 'Library' / 'Application Support'
@@ -139,13 +154,9 @@ def test_installed_habit_runs_outside_the_checkout(habit: Path, tmp_path: Path) 
 @per_user_data
 def test_same_history_opens_from_any_directory(habit: Path, tmp_path: Path) -> None:
     environment = _environment(tmp_path / 'home')
-    first, second = tmp_path / 'first', tmp_path / 'second'
-    first.mkdir()
-    second.mkdir()
+    first, second = _directories(tmp_path)
 
-    _run(habit, first, environment, 'settings', '--name', 'Ada')
-    _run(habit, first, environment, 'add', 'Read 10 pages', '--every', 'daily')
-    assert '+1 XP' in _run(habit, first, environment, 'done', 'Read 10 pages')
+    _track_daily_reading(habit, first, environment)
 
     assert 'Ada' in _run(habit, second, environment, 'settings')
     assert '1 completion' in _run(habit, second, environment, 'stats', 'Read 10 pages')
@@ -169,6 +180,23 @@ def test_checkout_env_selects_a_separate_database(habit: Path, tmp_path: Path) -
     assert (checkout / 'local.db').is_file()
     assert 'Read 10 pages' in _run(habit, checkout, environment, 'list')
     assert 'No habits' in _run(habit, elsewhere, environment, 'today')
+
+
+def test_override_in_missing_directory_is_not_created(
+    habit: Path, tmp_path: Path
+) -> None:
+    missing = tmp_path / 'typo' / 'habits.db'
+    result = subprocess.run(
+        [str(habit), 'today'],
+        cwd=tmp_path,
+        env=_environment(tmp_path, missing),
+        capture_output=True,
+        input='',
+        encoding='utf-8',
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not missing.parent.exists()
 
 
 @per_user_data
@@ -201,8 +229,11 @@ def test_documented_copy_brings_checkout_history_once(
 
     _run(habit, tmp_path, installed_env, 'add', 'Stretch', '--every', 'daily')
     copied = destination.read_bytes()
-    # Older coreutils exit non-zero when `-n` skips; either way nothing is overwritten.
-    subprocess.run(copy, cwd=checkout, env=installed_env, check=False)
+    # coreutils 9.2-9.4 exit 1 when `-n` skips; other versions exit 0.
+    rerun = subprocess.run(
+        copy, cwd=checkout, env=installed_env, capture_output=True, text=True
+    )
+    assert rerun.returncode in (0, 1), rerun.stderr
     assert destination.read_bytes() == copied
     assert 'Stretch' in _run(habit, tmp_path, installed_env, 'list')
 
@@ -212,21 +243,20 @@ def test_newer_wheel_keeps_existing_history(tmp_path: Path) -> None:
     older = _build_wheel(tmp_path, '0.0.1')
     newer = _build_wheel(tmp_path, '0.0.2')
     environment = _environment(tmp_path / 'home')
-    first, second = tmp_path / 'first', tmp_path / 'second'
-    first.mkdir()
-    second.mkdir()
+    first, second = _directories(tmp_path)
 
     habit = _install(older, tmp_path)
-    _run(habit, first, environment, 'settings', '--name', 'Ada')
-    _run(habit, first, environment, 'add', 'Read 10 pages', '--every', 'daily')
+    _track_daily_reading(habit, first, environment)
+    _run(habit, first, environment, 'settings', '--after-action', 'exit')
     _run(habit, first, environment, 'add', 'Stretch', '--every', 'weekly')
-    _run(habit, first, environment, 'done', 'Read 10 pages')
     _run(habit, first, environment, 'done', 'Stretch')
     _run(habit, first, environment, 'archive', 'Stretch', '--force')
 
     assert _install(newer, tmp_path) == habit
     assert _run(habit, second, environment, '--version').strip() == 'v0.0.2'
-    assert 'Ada' in _run(habit, second, environment, 'settings')
+    preferences = _run(habit, second, environment, 'settings')
+    assert 'Ada' in preferences
+    assert 'Exit immediately' in preferences
     active = _run(habit, second, environment, 'list')
     assert 'Read 10 pages' in active
     assert 'Stretch' not in active
