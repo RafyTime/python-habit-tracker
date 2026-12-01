@@ -22,8 +22,8 @@ per_user_data = pytest.mark.skipif(
 )
 
 
-def _build_wheel(tmp_path: Path) -> Path:
-    source = tmp_path / 'source'
+def _build_wheel(tmp_path: Path, version: str = WHEEL_VERSION) -> Path:
+    source = tmp_path / f'source-{version}'
     shutil.copytree(
         PROJECT_ROOT / 'src',
         source / 'src',
@@ -35,14 +35,14 @@ def _build_wheel(tmp_path: Path) -> Path:
     (source / 'pyproject.toml').write_text(
         re.sub(
             r'^version = ".*"$',
-            f'version = "{WHEEL_VERSION}"',
+            f'version = "{version}"',
             pyproject,
             count=1,
             flags=re.M,
         ),
         encoding='utf-8',
     )
-    dist = tmp_path / 'dist'
+    dist = tmp_path / f'dist-{version}'
     subprocess.run(
         ['uv', 'build', '--wheel', '--out-dir', str(dist), str(source)],
         capture_output=True,
@@ -51,24 +51,28 @@ def _build_wheel(tmp_path: Path) -> Path:
     return next(dist.glob('*.whl'))
 
 
-@pytest.fixture(scope='module')
-def habit(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    tmp_path = tmp_path_factory.mktemp('wheel')
-    wheel = _build_wheel(tmp_path)
+def _install(wheel: Path, tools: Path) -> Path:
+    """Install `wheel` as the user guide documents, into a tool dir under `tools`."""
     environment = os.environ.copy()
-    environment['UV_TOOL_DIR'] = str(tmp_path / 'tools')
-    environment['UV_TOOL_BIN_DIR'] = str(tmp_path / 'bin')
+    environment['UV_TOOL_DIR'] = str(tools / 'tools')
+    environment['UV_TOOL_BIN_DIR'] = str(tools / 'bin')
     # Resolve from the wheel's metadata only, ignoring the checkout's lockfile.
     result = subprocess.run(
         ['uv', 'tool', 'install', str(wheel)],
-        cwd=tmp_path,
+        cwd=tools,
         env=environment,
         capture_output=True,
         text=True,
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    return tmp_path / 'bin' / 'habit'
+    return tools / 'bin' / 'habit'
+
+
+@pytest.fixture(scope='module')
+def habit(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    tmp_path = tmp_path_factory.mktemp('wheel')
+    return _install(_build_wheel(tmp_path), tmp_path)
 
 
 def _environment(home: Path, database: Path | None = None) -> dict[str, str]:
@@ -176,3 +180,34 @@ def test_documented_copy_brings_checkout_history_once(
     subprocess.run(['cp', '-n', str(checkout_db), str(destination)], check=False)
     assert destination.read_bytes() == copied
     assert 'Stretch' in _run(habit, tmp_path, installed, 'list')
+
+
+@per_user_data
+def test_newer_wheel_keeps_existing_history(tmp_path: Path) -> None:
+    older = _build_wheel(tmp_path, '0.0.1')
+    newer = _build_wheel(tmp_path, '0.0.2')
+    environment = _environment(tmp_path / 'home')
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    first.mkdir()
+    second.mkdir()
+
+    habit = _install(older, tmp_path)
+    _run(habit, first, environment, 'settings', '--name', 'Ada')
+    _run(habit, first, environment, 'add', 'Read 10 pages', '--every', 'daily')
+    _run(habit, first, environment, 'add', 'Stretch', '--every', 'weekly')
+    _run(habit, first, environment, 'done', 'Read 10 pages')
+    _run(habit, first, environment, 'done', 'Stretch')
+    _run(habit, first, environment, 'archive', 'Stretch', '--force')
+
+    assert _install(newer, tmp_path) == habit
+    assert _run(habit, second, environment, '--version').strip() == 'v0.0.2'
+    assert 'Ada' in _run(habit, second, environment, 'settings')
+    active = _run(habit, second, environment, 'list')
+    assert 'Read 10 pages' in active
+    assert 'Stretch' not in active
+    assert 'Stretch' in _run(habit, second, environment, 'list', '--archived')
+    assert '1 completion' in _run(habit, second, environment, 'stats', 'Read 10 pages')
+    assert '1 completion' in _run(
+        habit, second, environment, 'stats', 'Stretch', '--archived'
+    )
+    assert re.search(r'Total\s+2\b', _run(habit, second, environment, 'xp'))
