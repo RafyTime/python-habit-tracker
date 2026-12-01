@@ -175,7 +175,8 @@ keep that history in the default database, copy it once:
    # Windows PowerShell
    $dest = "$env:LOCALAPPDATA\habit\habits.db"
    New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
-   if (Test-Path $dest) { "Destination exists; nothing copied." } else { Copy-Item local.db $dest }
+   # Copy fails instead of overwriting when the destination exists.
+   [System.IO.File]::Copy("$PWD\local.db", $dest, $false)
    ```
 
 3. Remove `DATABASE_URL` from `.env` if you want commands in the project
@@ -185,7 +186,7 @@ keep that history in the default database, copy it once:
 
 If `habit` already ran with the default database, the destination exists
 and the copy leaves it untouched. Depending on your `cp` version, it does so
-silently or prints a notice. Decide which history to keep. To use the
+silently or prints a notice; PowerShell reports that the file exists. Decide which history to keep. To use the
 Habit history in the checkout database instead, rename the existing
 `habits.db` first, then repeat step 2.
 
