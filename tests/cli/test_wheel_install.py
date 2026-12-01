@@ -51,16 +51,26 @@ def _build_wheel(tmp_path: Path, version: str = WHEEL_VERSION) -> Path:
     return next(dist.glob('*.whl'))
 
 
+def _child_env(**overrides: str | None) -> dict[str, str]:
+    """Copy the current environment, setting overrides and removing `None` ones."""
+    environment = os.environ.copy()
+    for name, value in overrides.items():
+        if value is None:
+            environment.pop(name, None)
+        else:
+            environment[name] = value
+    return environment
+
+
 def _install(wheel: Path, tools: Path) -> Path:
     """Install `wheel` as the user guide documents, into a tool dir under `tools`."""
-    environment = os.environ.copy()
-    environment['UV_TOOL_DIR'] = str(tools / 'tools')
-    environment['UV_TOOL_BIN_DIR'] = str(tools / 'bin')
     # Resolve from the wheel's metadata only, ignoring the checkout's lockfile.
     result = subprocess.run(
         ['uv', 'tool', 'install', str(wheel)],
         cwd=tools,
-        env=environment,
+        env=_child_env(
+            UV_TOOL_DIR=str(tools / 'tools'), UV_TOOL_BIN_DIR=str(tools / 'bin')
+        ),
         capture_output=True,
         text=True,
         check=False,
@@ -77,15 +87,13 @@ def habit(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def _environment(home: Path, database: Path | None = None) -> dict[str, str]:
     """Point the per-user data location at `home` so tests never touch real data."""
-    environment = os.environ.copy()
-    environment['HOME'] = str(home)
-    environment['XDG_DATA_HOME'] = str(home / '.local' / 'share')
-    environment['PYTHONUTF8'] = '1'
-    environment.pop('VIRTUAL_ENV', None)
-    environment.pop('DATABASE_URL', None)
-    if database is not None:
-        environment['DATABASE_URL'] = f'sqlite:///{database}'
-    return environment
+    return _child_env(
+        HOME=str(home),
+        XDG_DATA_HOME=str(home / '.local' / 'share'),
+        PYTHONUTF8='1',
+        VIRTUAL_ENV=None,
+        DATABASE_URL=None if database is None else f'sqlite:///{database}',
+    )
 
 
 def _run(habit: Path, cwd: Path, environment: dict[str, str], *args: str) -> str:
@@ -102,10 +110,21 @@ def _run(habit: Path, cwd: Path, environment: dict[str, str], *args: str) -> str
     return result.stdout
 
 
-def _default_database(home: Path) -> Path:
+def _default_database(environment: dict[str, str]) -> Path:
     if sys.platform == 'darwin':
-        return home / 'Library' / 'Application Support' / 'habit' / 'habits.db'
-    return home / '.local' / 'share' / 'habit' / 'habits.db'
+        data = Path(environment['HOME']) / 'Library' / 'Application Support'
+    else:
+        data = Path(environment['XDG_DATA_HOME'])
+    return data / 'habit' / 'habits.db'
+
+
+def _documented_copy() -> str:
+    """The user guide's one-time copy command for this platform."""
+    guide = (PROJECT_ROOT / 'docs' / 'USER_GUIDE.md').read_text(encoding='utf-8')
+    platform = 'macOS' if sys.platform == 'darwin' else 'Linux'
+    block = re.search(rf'```bash\n\s*# {platform}\n(.*?)```', guide, re.S)
+    assert block is not None, f'no {platform} copy command in the user guide'
+    return block[1]
 
 
 def test_installed_habit_runs_outside_the_checkout(habit: Path, tmp_path: Path) -> None:
@@ -131,7 +150,7 @@ def test_same_history_opens_from_any_directory(habit: Path, tmp_path: Path) -> N
     assert 'Ada' in _run(habit, second, environment, 'settings')
     assert '1 completion' in _run(habit, second, environment, 'stats', 'Read 10 pages')
     assert re.search(r'Total\s+1\b', _run(habit, second, environment, 'xp'))
-    assert _default_database(tmp_path / 'home').is_file()
+    assert _default_database(environment).is_file()
     assert list(first.iterdir()) == list(second.iterdir()) == []
 
 
@@ -157,29 +176,35 @@ def test_checkout_env_selects_a_separate_database(habit: Path, tmp_path: Path) -
 def test_documented_copy_brings_checkout_history_once(
     habit: Path, tmp_path: Path
 ) -> None:
-    home = tmp_path / 'home'
-    checkout_db = tmp_path / 'checkout' / 'local.db'
-    checkout_db.parent.mkdir()
-    checkout = _environment(home, checkout_db)
-    _run(habit, tmp_path, checkout, 'add', 'Read 10 pages', '--every', 'daily')
-    _run(habit, tmp_path, checkout, 'done', 'Read 10 pages')
+    checkout = tmp_path / 'checkout'
+    checkout_db = checkout / 'local.db'
+    checkout.mkdir()
+    checkout_env = _environment(tmp_path / 'home', checkout_db)
+    _run(habit, tmp_path, checkout_env, 'add', 'Read 10 pages', '--every', 'daily')
+    _run(habit, tmp_path, checkout_env, 'done', 'Read 10 pages')
     original = checkout_db.read_bytes()
 
-    # The CLI is closed between commands; copy as the user guide documents.
-    destination = _default_database(home)
-    destination.parent.mkdir(parents=True)
-    subprocess.run(['cp', '-n', str(checkout_db), str(destination)], check=True)
+    # A custom XDG_DATA_HOME proves the documented command follows it like the CLI.
+    installed_env = _environment(tmp_path / 'home') | {
+        'XDG_DATA_HOME': str(tmp_path / 'xdg')
+    }
+    destination = _default_database(installed_env)
+    copy = ['bash', '-c', _documented_copy()]
 
-    installed = _environment(home)
-    assert '1 completion' in _run(habit, tmp_path, installed, 'stats', 'Read 10 pages')
+    # The CLI is closed between commands; copy as the user guide documents.
+    subprocess.run(copy, cwd=checkout, env=installed_env, check=True)
+
+    assert '1 completion' in _run(
+        habit, tmp_path, installed_env, 'stats', 'Read 10 pages'
+    )
     assert checkout_db.read_bytes() == original
 
-    _run(habit, tmp_path, installed, 'add', 'Stretch', '--every', 'daily')
+    _run(habit, tmp_path, installed_env, 'add', 'Stretch', '--every', 'daily')
     copied = destination.read_bytes()
     # Older coreutils exit non-zero when `-n` skips; either way nothing is overwritten.
-    subprocess.run(['cp', '-n', str(checkout_db), str(destination)], check=False)
+    subprocess.run(copy, cwd=checkout, env=installed_env, check=False)
     assert destination.read_bytes() == copied
-    assert 'Stretch' in _run(habit, tmp_path, installed, 'list')
+    assert 'Stretch' in _run(habit, tmp_path, installed_env, 'list')
 
 
 @per_user_data

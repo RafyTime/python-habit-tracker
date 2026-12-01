@@ -160,8 +160,9 @@ keep that history in the default database, copy it once:
 
    ```bash
    # Linux
-   mkdir -p ~/.local/share/habit
-   cp -n local.db ~/.local/share/habit/habits.db
+   dest="${XDG_DATA_HOME:-$HOME/.local/share}/habit"
+   mkdir -p "$dest"
+   cp -n local.db "$dest/habits.db"
    ```
 
    ```bash
@@ -185,8 +186,8 @@ keep that history in the default database, copy it once:
 If `habit` already ran with the default database, the destination exists
 and the copy leaves it untouched. Depending on your `cp` version, it does so
 silently or prints a notice. Decide which history to keep. To use the
-checkout history instead, rename the existing `habits.db` first, then repeat
-step 2.
+Habit history in the checkout database instead, rename the existing
+`habits.db` first, then repeat step 2.
 
 ## Everyday tracking
 
@@ -416,7 +417,7 @@ command.
 | Sample data warns that it will mix with existing Habits. | Cancel to keep personal data separate. Continue or use `--force` only when mixing is deliberate. |
 | An older development database has a schema error after updating the project. | Back up any data you need, then point `DATABASE_URL` to a fresh SQLite file. Development databases do not have migration support. |
 | You see different data from another terminal or folder. | Check for `DATABASE_URL` in that folder's `.env` or in your environment. Without it, every folder uses the [default database](#where-your-data-lives). Relative SQLite paths belong to the directory where you run the command. |
-| Your checkout history is missing after updating. | It is still in the project's `local.db`. [Bring it over once](#bring-over-a-checkout-database-once) or keep selecting it with `DATABASE_URL`. |
+| Habit history from your checkout database is missing after updating. | It is still in the project's `local.db`. [Bring it over once](#bring-over-a-checkout-database-once) or keep selecting it with `DATABASE_URL`. |
 | PowerShell blocks `Activate.ps1`. | Use `uv run habit ...` instead, or follow your organisation's PowerShell policy before changing execution settings. |
 
 ## Scope and project history
